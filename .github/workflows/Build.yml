@@ -43,11 +43,16 @@ on:
         description: "Remove mq-deadline/kyber/BFQ (I/O scheduler = none)"
         required: true
         default: "true"
+      enable_usb_arsenal:
+        description: "USB Arsenal: ravindu644 kernel patches + USB gadget configs"
+        required: true
+        default: "true"
 
 env:
   VERSION: android12-5.10
   WILD_PATCHES_REF: 68c7cbdc396edf237dd27fbda653236846e931c5
   WILD_GKI_REF: cf92b9f129306fd4e61ad4a0fd108db12876e586
+  USB_ARSENAL_REF: 8bbfc5f3
 
 concurrency:
   group: kernel-build-${{ github.ref }}
@@ -989,6 +994,34 @@ jobs:
           ZEN_EOF
           grep -q 'cpufreq_zenith.o' drivers/cpufreq/Makefile || echo 'obj-y += cpufreq_zenith.o' >> drivers/cpufreq/Makefile
 
+      - name: Apply ravindu644 USB-Arsenal kernel patches
+        if: ${{ github.event.inputs.enable_usb_arsenal == 'true' }}
+        working-directory: kernel_workspace/common
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/ravindu644/USB-Arsenal.git /tmp/usbarsenal
+          git -C /tmp/usbarsenal checkout -q "$USB_ARSENAL_REF"
+          shopt -s nullglob
+          PATCHES=(/tmp/usbarsenal/kernel-patches/5.10/*.patch)
+          [ "${#PATCHES[@]}" -gt 0 ] || { echo "::error::no 5.10 patches found in USB-Arsenal"; exit 1; }
+          for p in "${PATCHES[@]}"; do
+            echo "== $(basename "$p")"
+            patch -p1 --forward --no-backup-if-mismatch < "$p" || { echo "::error::$(basename "$p") failed"; exit 1; }
+          done
+
+      - name: Set USB Arsenal gadget configs
+        if: ${{ github.event.inputs.enable_usb_arsenal == 'true' }}
+        working-directory: kernel_workspace/common/arch/arm64/configs
+        run: |
+          set -euo pipefail
+          for c in USB_GADGET CONFIGFS_FS USB_CONFIGFS \
+            USB_CONFIGFS_F_HID USB_CONFIGFS_MASS_STORAGE \
+            USB_CONFIGFS_SERIAL USB_CONFIGFS_ACM \
+            USB_CONFIGFS_RNDIS USB_CONFIGFS_NCM USB_CONFIGFS_ECM \
+            USB_CONFIGFS_ECM_SUBSET USB_CONFIGFS_EEM; do
+            echo "CONFIG_${c}=y" >> gki_defconfig
+          done
+
       - name: Clean dirty flag
         working-directory: kernel_workspace
         run: |
@@ -1072,6 +1105,11 @@ jobs:
           REQUIRED="KSU KSU_SUSFS NTSYNC TCP_CONG_BBR SYSVIPC POSIX_MQUEUE IPC_NS PID_NS USER_NS"
           if [ "${{ github.event.inputs.enable_bbg }}" = "true" ]; then REQUIRED="$REQUIRED BBG"; fi
           if [ "${{ github.event.inputs.enable_nomount }}" = "true" ]; then REQUIRED="$REQUIRED NOMOUNT"; fi
+
+          if [ "${{ github.event.inputs.enable_usb_arsenal }}" = "true" ]; then
+            REQUIRED="$REQUIRED USB_CONFIGFS USB_CONFIGFS_F_HID USB_CONFIGFS_MASS_STORAGE USB_CONFIGFS_SERIAL USB_CONFIGFS_ACM"
+            REQUIRED="$REQUIRED USB_CONFIGFS_RNDIS USB_CONFIGFS_NCM USB_CONFIGFS_ECM USB_CONFIGFS_ECM_SUBSET USB_CONFIGFS_EEM"
+          fi
 
           FAIL=0
           for c in $REQUIRED; do
