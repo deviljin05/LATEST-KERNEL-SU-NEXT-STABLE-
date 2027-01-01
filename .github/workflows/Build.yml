@@ -334,14 +334,14 @@ jobs:
           grep -q 'kernelsu' drivers/Kconfig || { echo "::error::drivers/Kconfig not wired for kernelsu"; exit 1; }
           echo "KernelSU-Next commit: $(git -C KernelSU-Next rev-parse --short HEAD) | count: $(git -C KernelSU-Next rev-list --count HEAD)"
 
-      - name: Rename hook mode label (BLAZE-HOOK)
+      - name: Rename hook mode label (Inline (SuSFS))
         working-directory: kernel_workspace/common/KernelSU-Next
         run: |
           set -euo pipefail
           F=kernel/supercall/dispatch.c
           echo "===== before ====="
           grep -n -B3 -A1 'strscpy(cmd.mode' "$F"
-          sed -i -E 's/(strscpy\(cmd\.mode, )"[^"]*"/\1"BLAZE-HOOK"/' "$F"
+          sed -i -E 's/(strscpy\(cmd\.mode, )"[^"]*"/\1"Inline (SuSFS)"/' "$F"
           echo "===== after ====="
           grep -n 'strscpy(cmd.mode' "$F"
 
